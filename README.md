@@ -103,6 +103,10 @@ with connect(settings.database_url) as conn:
 
 Stage 2 reranks the hybrid candidate set with a cross-encoder and keeps the top 5 passages. The API then answers from those passages, requires `[doc_id, page_num]` citations, refuses when the best rerank score is below `RERANK_MIN_SCORE`, caches repeated tenant queries, and can stream the answer over SSE.
 
+## Generation & Guardrails
+
+`POST /query` generates an answer only from reranked passages that meet `RERANK_MIN_SCORE`. Every returned answer must carry grounded inline citations in the form `[doc_id, page_num]`; citations that do not match a retrieved chunk are stripped, uncited grounded answers are repaired, and anything that still cannot be tied to the documents is refused with `Not found in documents`. Repeated requests are served from a tenant-scoped cache, and `stream: true` (or `Accept: text/event-stream`) emits `retrieval`, `token`, and `done` SSE events as tokens arrive.
+
 ```bash
 pip install -e ".[dev,rerank]"
 python -m ingest init-db
@@ -117,6 +121,11 @@ curl -X POST http://localhost:8000/query \
   -H 'Content-Type: application/json' \
   -H 'X-Tenant-Id: acme' \
   -d '{"query":"SKU-1234"}'
+
+curl -N -X POST http://localhost:8000/query \
+  -H 'Content-Type: application/json' \
+  -H 'X-Tenant-Id: acme' \
+  -d '{"query":"SKU-1234","stream":true}'
 ```
 
 Install `.[rerank]` and set `RERANKER_PROVIDER=cross-encoder` to score query/passage pairs with `cross-encoder/ms-marco-MiniLM-L-6-v2`. Without that extra, `RERANKER_PROVIDER=auto` falls back to the local offline scorer. `GENERATION_PROVIDER=local` builds a cited extractive answer; set an OpenAI key for model generation.
@@ -146,7 +155,8 @@ pg-rag-engine/
 │   └── pipeline.py             # Stage 1 candidates, then rerank
 ├── api/
 │   ├── app.py                  # /query, /ingest, SSE, cache, citations, refusal
-│   ├── generate.py             # Cited answers and refusal fallback
+│   ├── generate.py             # Cited answers, streaming tokens, refusal fallback
+│   ├── citations.py            # [doc_id, page_num] enforcement
 │   └── cache.py                # Tenant-scoped query cache
 ├── eval/
 │   ├── golden_dataset.jsonl    # 50+ queries (exact-ID, semantic, unanswerable)
