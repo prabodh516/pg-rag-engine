@@ -69,3 +69,47 @@ This document records the core architectural choices for **`pg-rag-engine`**, wh
 
 ---
 
+## ADR-006: Do Not Adopt Late-Interaction Retrieval (ColBERT)
+
+- **Status:** Accepted
+- **Context:**
+  Late-interaction retrieval models such as ColBERT provide fine-grained semantic matching by maintaining token-level document embeddings rather than representing an entire document with a single embedding. Although this approach can improve retrieval quality, it introduces additional storage, indexing, and computational requirements.
+
+The current PostgreSQL-native RAG architecture uses:
+
+-   Dense retrieval with pgvector and HNSW.
+-   Lexical retrieval with PostgreSQL full-text search and GIN.
+-   Reciprocal Rank Fusion (RRF) to combine retrieval results.
+-   Cross-encoder reranking for fine-grained relevance assessment.
+
+- **Decision:** We will not adopt ColBERT or other token-level late-interaction retrieval models in the current architecture. We will continue using single-vector document embeddings with hybrid dense and lexical retrieval, followed by cross-encoder reranking.
+
+- **Explanation:**
+1.  **Storage efficiency:** ColBERT requires multiple embedding vectors
+    per document chunk, significantly increasing storage requirements
+    compared with conventional single-vector embeddings.
+2.  **Operational simplicity:** Maintaining token-level embeddings
+    introduces additional ingestion, indexing, versioning, and retrieval
+    complexity.
+3.  **Existing retrieval architecture:** Dense and lexical retrieval
+    provide complementary retrieval capabilities, while cross-encoder
+    reranking provides fine-grained relevance assessment.
+4.  **Cost-benefit considerations:** The expected retrieval-quality
+    improvement does not currently justify the additional storage and
+    infrastructure costs.
+5.  **PostgreSQL-native design:** Maintaining a compact embedding
+    representation aligns with the objective of keeping retrieval
+    infrastructure simple and efficient within PostgreSQL.
+
+- **Trade-offs & Verification:**
+  *Pros:*
+  -   Lower storage requirements.
+  -   Simpler ingestion and embedding lifecycle management.
+  -   Reduced database indexing complexity.
+  -   Easier operational maintenance.
+
+  *Cons:*
+  -   Potentially lower retrieval quality for queries requiring fine-grained, token-level semantic matching.
+  -   Greater reliance on cross-encoder reranking to improve candidate relevance.
+---
+
