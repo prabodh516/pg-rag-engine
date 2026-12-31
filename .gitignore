@@ -13,3 +13,4 @@ build/
 !tests/fixtures/*.pdf
 .coverage
 htmlcov/
+eval/results/

@@ -28,9 +28,13 @@ rerank = ["sentence-transformers>=3.0"]
 [project.scripts]
 pg-rag-ingest = "ingest.cli:main"
 pg-rag-api = "api.__main__:main"
+pg-rag-eval = "eval.run_eval:main"
 
 [tool.setuptools.packages.find]
-include = ["ingest*", "retrieval*", "api*"]
+include = ["ingest*", "retrieval*", "api*", "eval*"]
+
+[tool.setuptools.package-data]
+eval = ["golden_dataset.jsonl", "corpus/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

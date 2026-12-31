@@ -41,7 +41,7 @@ Most RAG demos stop at "upload a PDF, call an LLM, print an answer." In producti
 - [x] **Ingestion (`ingest/`):** Layout-aware PDF/Markdown parser, SHA-256 incremental sync CLI, semantic chunking, and optional contextual chunk headers.
 - [x] **Retrieval & API (`api/`):** REST endpoint (`/query`, `/ingest`) with SSE streaming, query/tenant-scoped caching, cross-encoder reranking, citation enforcement, and refusal threshold.
 - [x] **Security Tests:** Automated integration test proving Tenant A cannot retrieve Tenant B's chunks (even under prompt injection).
-- [ ] **Evaluation (`eval/`):** 50+ query golden dataset (`golden_dataset.jsonl`) + automated `run_eval.py` computing `Recall@10`, `MRR`, `Faithfulness`, `p95` latency, and estimated cost per 1,000 queries.
+- [x] **Evaluation (`eval/`):** 50+ query golden dataset (`golden_dataset.jsonl`) + automated `run_eval.py` computing `Recall@10`, `MRR`, `Faithfulness`, `p95` latency, and estimated cost per 1,000 queries.
 
 ### Phase 2 Extension (After Core Ship)
 - [ ] **MCP Server Wrapper:** Expose `/query` as a Model Context Protocol (MCP) tool so AI agents (Claude, LangGraph, etc.) can consume the engine directly.
@@ -130,6 +130,18 @@ curl -N -X POST http://localhost:8000/query \
 
 Install `.[rerank]` and set `RERANKER_PROVIDER=cross-encoder` to score query/passage pairs with `cross-encoder/ms-marco-MiniLM-L-6-v2`. Without that extra, `RERANKER_PROVIDER=auto` falls back to the local offline scorer. `GENERATION_PROVIDER=local` builds a cited extractive answer; set an OpenAI key for model generation.
 
+## Evaluation
+
+The `eval/` harness ingests a fixture corpus and runs a 56-query golden set covering exact-ID lookups, semantic questions, and unanswerable prompts. It ablates four stages — dense-only, lexical-only, hybrid RRF, and hybrid plus rerank — and reports `Recall@10`, `MRR`, faithfulness, refusal accuracy, `p95` latency, and estimated cost per 1,000 queries.
+
+```bash
+python -m ingest init-db
+python -m eval
+# or: python eval/run_eval.py --stages hybrid,hybrid_rerank --output eval/results/latest.json
+```
+
+`Recall@10` is the share of answerable queries whose gold chunk appears in the top 10. Gold chunks are labeled by `expected_sources` and `expected_contains`. `MRR` uses that same gold set on the ranking each stage actually returns, so the rerank stage scores the cross-encoder order. Faithfulness checks that each answer sentence, citation, and identifier is supported by the retrieved passages; a correct refusal scores as faithful. Cost is an estimate from query-embedding, rerank, and generation tokens using the `EVAL_*` price-card overrides (defaults match `text-embedding-3-small` and `gpt-4o-mini`). Offline local providers still emit that production estimate so stage costs stay comparable.
+
 ## Repository Structure
 
 ```text
@@ -159,8 +171,9 @@ pg-rag-engine/
 │   ├── citations.py            # [doc_id, page_num] enforcement
 │   └── cache.py                # Tenant-scoped query cache
 ├── eval/
+│   ├── corpus/                 # Fixture documents for the golden queries
 │   ├── golden_dataset.jsonl    # 50+ queries (exact-ID, semantic, unanswerable)
-│   └── run_eval.py             # Ablation benchmark runner (RAGAS/DeepEval + latency)
+│   └── run_eval.py             # Ablation runner: Recall@10, MRR, faithfulness, latency, cost
 ├── tests/
 │   ├── test_hybrid_search.py   # Exact-ID hybrid retrieval + metadata filters
 │   └── test_rls_isolation.py   # Proves zero cross-tenant data leakage

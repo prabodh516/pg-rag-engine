@@ -1,0 +1,56 @@
+{"id":"exact-01","query_type":"exact_id","query":"SKU-1234","answerable":true,"expected_sources":["catalog.md","warranty.md","pricing.md"],"expected_contains":["SKU-1234"]}
+{"id":"exact-02","query_type":"exact_id","query":"What warranty covers SKU-1234?","answerable":true,"expected_sources":["warranty.md"],"expected_contains":["SKU-1234","24 months"]}
+{"id":"exact-03","query_type":"exact_id","query":"SKU-4410","answerable":true,"expected_sources":["catalog.md","warranty.md","pricing.md"],"expected_contains":["SKU-4410"]}
+{"id":"exact-04","query_type":"exact_id","query":"SKU-4410 covered months","answerable":true,"expected_sources":["warranty.md"],"expected_contains":["SKU-4410","36 months"]}
+{"id":"exact-05","query_type":"exact_id","query":"SKU-7781","answerable":true,"expected_sources":["catalog.md","warranty.md","pricing.md"],"expected_contains":["SKU-7781"]}
+{"id":"exact-06","query_type":"exact_id","query":"SKU-7781 weighs","answerable":true,"expected_sources":["catalog.md"],"expected_contains":["SKU-7781","1.8 kilograms"]}
+{"id":"exact-07","query_type":"exact_id","query":"SKU-9022","answerable":true,"expected_sources":["catalog.md","warranty.md","pricing.md"],"expected_contains":["SKU-9022"]}
+{"id":"exact-08","query_type":"exact_id","query":"SKU-9022 55 liter pack","answerable":true,"expected_sources":["catalog.md"],"expected_contains":["SKU-9022","55 liter"]}
+{"id":"exact-09","query_type":"exact_id","query":"INV-2024-0091","answerable":true,"expected_sources":["billing.md"],"expected_contains":["INV-2024-0091","Aspen Outfitters"]}
+{"id":"exact-10","query_type":"exact_id","query":"INV-2025-0144 billed","answerable":true,"expected_sources":["billing.md"],"expected_contains":["INV-2025-0144","860.50"]}
+{"id":"exact-11","query_type":"exact_id","query":"ERR-4402","answerable":true,"expected_sources":["errors.md"],"expected_contains":["ERR-4402","5 percent"]}
+{"id":"exact-12","query_type":"exact_id","query":"ERR-1180 flame sensor","answerable":true,"expected_sources":["errors.md"],"expected_contains":["ERR-1180","flame sensor"]}
+{"id":"exact-13","query_type":"exact_id","query":"ERR-3301","answerable":true,"expected_sources":["errors.md"],"expected_contains":["ERR-3301","strap imbalance"]}
+{"id":"exact-14","query_type":"exact_id","query":"ERR-2099 firmware update failed","answerable":true,"expected_sources":["errors.md"],"expected_contains":["ERR-2099","power cycle"]}
+{"id":"exact-15","query_type":"exact_id","query":"PO-55201","answerable":true,"expected_sources":["shipping.md"],"expected_contains":["PO-55201","lantern inventory"]}
+{"id":"exact-16","query_type":"exact_id","query":"RMA-8830 Ridge Tent poles","answerable":true,"expected_sources":["returns.md"],"expected_contains":["RMA-8830","Ridge Tent poles"]}
+{"id":"exact-17","query_type":"exact_id","query":"LOT-19B","answerable":true,"expected_sources":["safety.md"],"expected_contains":["LOT-19B","overheating"]}
+{"id":"exact-18","query_type":"exact_id","query":"SN-A19-4401 recall register","answerable":true,"expected_sources":["safety.md"],"expected_contains":["SN-A19-4401","LOT-19B"]}
+{"id":"exact-19","query_type":"exact_id","query":"CASE-7712","answerable":true,"expected_sources":["support.md"],"expected_contains":["CASE-7712","Aspen Outfitters"]}
+{"id":"exact-20","query_type":"exact_id","query":"ACC-4408 wholesale account","answerable":true,"expected_sources":["billing.md"],"expected_contains":["ACC-4408","Cedar Supply"]}
+{"id":"semantic-01","query_type":"semantic","query":"How bright is the rechargeable camp lantern?","answerable":true,"expected_sources":["catalog.md"],"expected_contains":["400 lumen"]}
+{"id":"semantic-02","query_type":"semantic","query":"How quickly can the canister stove boil water?","answerable":true,"expected_sources":["catalog.md"],"expected_contains":["3 minutes"]}
+{"id":"semantic-03","query_type":"semantic","query":"How heavy is the two-person backpacking tent?","answerable":true,"expected_sources":["catalog.md"],"expected_contains":["1.8 kilograms"]}
+{"id":"semantic-04","query_type":"semantic","query":"Which backpack comes with a hip belt and rain cover?","answerable":true,"expected_sources":["catalog.md"],"expected_contains":["Summit Pack","hip belt"]}
+{"id":"semantic-05","query_type":"semantic","query":"How long does the Aurora Lantern warranty last?","answerable":true,"expected_sources":["warranty.md"],"expected_contains":["Aurora Lantern","24 months"]}
+{"id":"semantic-06","query_type":"semantic","query":"Does the stove warranty cover dirty-fuel burner clogs?","answerable":true,"expected_sources":["warranty.md"],"expected_contains":["dirty fuel","excluded"]}
+{"id":"semantic-07","query_type":"semantic","query":"How long is the Ridge Tent covered against seam failure?","answerable":true,"expected_sources":["warranty.md"],"expected_contains":["Ridge Tent","12 months"]}
+{"id":"semantic-08","query_type":"semantic","query":"How long is the Summit Pack covered against zipper failure?","answerable":true,"expected_sources":["warranty.md"],"expected_contains":["Summit Pack","60 months"]}
+{"id":"semantic-09","query_type":"semantic","query":"How soon do standard orders leave the warehouse?","answerable":true,"expected_sources":["shipping.md"],"expected_contains":["2 business days"]}
+{"id":"semantic-10","query_type":"semantic","query":"Do express orders ship the same day before 14:00 Pacific?","answerable":true,"expected_sources":["shipping.md"],"expected_contains":["14:00 Pacific"]}
+{"id":"semantic-11","query_type":"semantic","query":"Which customs paperwork is required for overseas shipments?","answerable":true,"expected_sources":["shipping.md"],"expected_contains":["CUS-17"]}
+{"id":"semantic-12","query_type":"semantic","query":"What is the return window for unopened items?","answerable":true,"expected_sources":["returns.md"],"expected_contains":["30 days"]}
+{"id":"semantic-13","query_type":"semantic","query":"How soon must a return label be used?","answerable":true,"expected_sources":["returns.md"],"expected_contains":["7 days"]}
+{"id":"semantic-14","query_type":"semantic","query":"Who was billed for Ridge Tent stock?","answerable":true,"expected_sources":["billing.md"],"expected_contains":["Aspen Outfitters","Ridge Tent"]}
+{"id":"semantic-15","query_type":"semantic","query":"What interest do late invoices accrue each month?","answerable":true,"expected_sources":["billing.md"],"expected_contains":["1.5 percent"]}
+{"id":"semantic-16","query_type":"semantic","query":"What should happen when the lantern battery is below 5 percent?","answerable":true,"expected_sources":["errors.md"],"expected_contains":["charging is required"]}
+{"id":"semantic-17","query_type":"semantic","query":"What does it mean when the stove does not ignite after three attempts?","answerable":true,"expected_sources":["errors.md"],"expected_contains":["flame sensor"]}
+{"id":"semantic-18","query_type":"semantic","query":"What are the support desk hours?","answerable":true,"expected_sources":["support.md"],"expected_contains":["08:00 to 18:00 Pacific"]}
+{"id":"semantic-19","query_type":"semantic","query":"Can chat support approve refunds above $200 without a supervisor?","answerable":true,"expected_sources":["support.md"],"expected_contains":["$200","supervisor"]}
+{"id":"semantic-20","query_type":"semantic","query":"Which battery lot was pulled for overheating?","answerable":true,"expected_sources":["safety.md"],"expected_contains":["LOT-19B","overheating"]}
+{"id":"semantic-21","query_type":"semantic","query":"What is the price of the Ridge Tent?","answerable":true,"expected_sources":["pricing.md"],"expected_contains":["Ridge Tent","$219.00"],"metadata_filter":{"is_table":true}}
+{"id":"semantic-22","query_type":"semantic","query":"How much does the Aurora Lantern cost?","answerable":true,"expected_sources":["pricing.md"],"expected_contains":["Aurora Lantern","$48.00"]}
+{"id":"unanswerable-01","query_type":"unanswerable","query":"How do I bake sourdough bread?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-02","query_type":"unanswerable","query":"What is the warranty for SKU-0001?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-03","query_type":"unanswerable","query":"Show the details of invoice INV-2099-0000.","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-04","query_type":"unanswerable","query":"What does error ERR-9999 mean?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-05","query_type":"unanswerable","query":"Who won the 2018 World Cup?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-06","query_type":"unanswerable","query":"How do I reset a Tesla charging port?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-07","query_type":"unanswerable","query":"What is the capital of Bhutan?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-08","query_type":"unanswerable","query":"Give me the recipe for miso soup.","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-09","query_type":"unanswerable","query":"What is the status of RMA-0001?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-10","query_type":"unanswerable","query":"Where is the Tokyo retail store?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-11","query_type":"unanswerable","query":"How many calories are in a granola bar?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-12","query_type":"unanswerable","query":"What does LOT-00A cover?","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-13","query_type":"unanswerable","query":"Explain quantum entanglement in simple terms.","answerable":false,"expected_sources":[],"expected_contains":[]}
+{"id":"unanswerable-14","query_type":"unanswerable","query":"What is the phone number for the Paris office?","answerable":false,"expected_sources":[],"expected_contains":[]}
