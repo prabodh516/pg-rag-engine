@@ -38,7 +38,7 @@ Most RAG demos stop at "upload a PDF, call an LLM, print an answer." In producti
 
 ### In Scope (Core Build)
 - [ ] **Database (`db/`):** `docker-compose.yml` (PostgreSQL + `pgvector`), `schema.sql` (HNSW, GIN, RLS policies), and parameterized `hybrid_search.sql` with RRF.
-- [ ] **Ingestion (`ingest/`):** Layout-aware PDF/Markdown parser, SHA-256 incremental sync CLI, semantic chunking, and optional contextual chunk headers.
+- [x] **Ingestion (`ingest/`):** Layout-aware PDF/Markdown parser, SHA-256 incremental sync CLI, semantic chunking, and optional contextual chunk headers.
 - [ ] **Retrieval & API (`api/`):** REST endpoint (`/query`, `/ingest`) with SSE streaming, query/tenant-scoped caching, cross-encoder reranking, citation enforcement, and refusal threshold.
 - [ ] **Security Tests:** Automated integration test proving Tenant A cannot retrieve Tenant B's chunks (even under prompt injection).
 - [ ] **Evaluation (`eval/`):** 50+ query golden dataset (`golden_dataset.jsonl`) + automated `run_eval.py` computing `Recall@10`, `MRR`, `Faithfulness`, `p95` latency, and estimated cost per 1,000 queries.
@@ -54,6 +54,28 @@ Most RAG demos stop at "upload a PDF, call an LLM, print an answer." In producti
 
 ---
 
+## Ingestion
+
+The `ingest/` pipeline parses PDF and Markdown with tables intact, fingerprints canonical content with SHA-256, splits on document structure, optionally prepends a contextual header, embeds only changed chunks, and upserts into PostgreSQL.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Start PostgreSQL + pgvector, then apply schema
+docker compose up -d db
+python -m ingest init-db
+
+# Incremental sync (add --headers for contextual summaries, --dry-run to plan work)
+python -m ingest sync --tenant acme --path ./docs
+python -m ingest sync --tenant acme --path ./docs --watch
+```
+
+Unchanged documents are skipped by document fingerprint. Inside a changed document, chunks whose content hash still matches reuse the stored embedding. Missing source files are deleted from that tenant's rows.
+
+Without `OPENAI_API_KEY`, embeddings use a deterministic local provider so the pipeline can run offline. Set `EMBEDDING_PROVIDER=openai` for production dense vectors.
+
 ## Repository Structure
 
 ```text
@@ -64,7 +86,16 @@ pg-rag-engine/
 │   ├── schema.sql              # Tables, generated tsvector, HNSW + GIN indexes, RLS
 │   └── hybrid_search.sql       # CTE query: dense + sparse + RRF fusion
 ├── ingest/
-│   └── ...                     # SHA-256 watcher, table-aware parsing, contextual headers
+│   ├── cli.py                  # init-db, sync, --watch, --dry-run, --force, --headers
+│   ├── parse.py                # Markdown/PDF dispatch
+│   ├── markdown_parser.py      # AST parse with tables intact
+│   ├── pdf_parser.py           # Layout-aware PDF + table extraction
+│   ├── chunker.py              # Structure-first semantic chunking
+│   ├── hashing.py              # SHA-256 document/chunk fingerprints
+│   ├── contextualize.py        # Optional contextual headers
+│   ├── embed.py                # Dense embeddings (OpenAI or local)
+│   └── sync.py                 # Incremental upsert/skip/delete
+
 ├── api/
 │   └── ...                     # REST API (Go or Python/FastAPI), reranker, SSE streaming
 ├── eval/
