@@ -113,3 +113,14 @@ The current PostgreSQL-native RAG architecture uses:
   -   Greater reliance on cross-encoder reranking to improve candidate relevance.
 ---
 
+## ADR-007: HNSW Index Maintenance & Lifecycle Management
+
+- **Status:** Accepted
+- **Context:** Continuously updated RAG corpora experience frequent upserts, deletes, and re-chunking. This creates dead tuples, index bloat, and potential HNSW graph degradation, increasing storage consumption, retrieval latency, and index maintenance overhead.
+- **Decision:** Treat HNSW index maintenance as an operational concern. Use PostgreSQL VACUUM/autovacuum for dead tuple cleanup, and trigger HNSW index rebuilds (REINDEX) based on measurable index bloat, retrieval latency degradation, or ANN recall deterioration rather than fixed schedules. Introduce partitioning (e.g., by `tenant_id` or time) only when tenant isolation, data lifecycle, or index maintenance requirements justify the additional complexity.
+- **Explanation:** VACUUM cleans up dead tuples and obsolete index entries but does not reconstruct the HNSW graph. REINDEX rebuilds the index using live vectors. Continuous updates can increase index maintenance costs, so rebuilds and partitioning should be driven by observed operational needs rather than assumptions.
+- **Trade-offs & Verification:**
+  - *Pros:* Controls index bloat, maintains retrieval performance, avoids unnecessary rebuilds, and keeps partitioning complexity low initially.
+  - *Cons:* REINDEX consumes additional CPU, memory, disk I/O, and temporary storage; partitioning adds schema and query complexity. VACUUM alone cannot guarantee optimal graph structure.
+  - *Verify in `eval/` :* Benchmark ANN Recall@K against exact search, retrieval p95/p99 latency, index size, dead tuple accumulation, and ingestion throughput before and after VACUUM/REINDEX under sustained upsert/delete workloads.
+
