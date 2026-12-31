@@ -26,7 +26,7 @@ dev = ["pytest>=8.0"]
 pg-rag-ingest = "ingest.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["ingest*"]
+include = ["ingest*", "retrieval*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

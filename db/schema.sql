@@ -1,5 +1,7 @@
 -- Storage for ingested documents and chunks.
--- Hybrid search SQL lives in db/hybrid_search.sql (separate retrieval work).
+-- Hybrid search SQL lives in db/hybrid_search.sql.
+-- documents is the incremental-sync registry; chunks is the retrieval table
+-- (vector + HNSW, generated tsvector + GIN, JSONB metadata, tenant RLS).
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
