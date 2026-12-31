@@ -118,9 +118,72 @@ def test_query_streams_sse_events(tmp_path: Path, settings, monkeypatch) -> None
     data = json.loads(done)
     assert data["refused"] is False
     assert "SKU-1234" in data["answer"]
+    assert data["citations"]
+    streamed = "".join(
+        json.loads(line[6:])["text"]
+        for line in payload.splitlines()
+        if line.startswith("data: ") and '"text"' in line
+    )
+    assert "SKU-1234" in streamed
 
 
 def test_query_requires_tenant(tmp_path: Path, settings, monkeypatch) -> None:
     client = _client(monkeypatch, tmp_path)
     response = client.post("/query", json={"query": "SKU-1234"})
     assert response.status_code == 400
+
+
+def test_cache_is_tenant_scoped_and_invalidated_on_ingest(
+    tmp_path: Path, settings, monkeypatch
+) -> None:
+    _write_docs(tmp_path)
+    client = _client(monkeypatch, tmp_path)
+    client.post("/ingest", headers={"X-Tenant-Id": "tenant-cache-a"}, json={"path": "docs"})
+    client.post("/ingest", headers={"X-Tenant-Id": "tenant-cache-b"}, json={"path": "docs"})
+
+    first_a = client.post(
+        "/query",
+        headers={"X-Tenant-Id": "tenant-cache-a"},
+        json={"query": "SKU-1234"},
+    )
+    first_b = client.post(
+        "/query",
+        headers={"X-Tenant-Id": "tenant-cache-b"},
+        json={"query": "SKU-1234"},
+    )
+    assert first_a.json()["cached"] is False
+    assert first_b.json()["cached"] is False
+
+    client.post("/ingest", headers={"X-Tenant-Id": "tenant-cache-a"}, json={"path": "docs"})
+
+    second_a = client.post(
+        "/query",
+        headers={"X-Tenant-Id": "tenant-cache-a"},
+        json={"query": "SKU-1234"},
+    )
+    second_b = client.post(
+        "/query",
+        headers={"X-Tenant-Id": "tenant-cache-b"},
+        json={"query": "SKU-1234"},
+    )
+    assert second_a.json()["cached"] is False
+    assert second_b.json()["cached"] is True
+
+
+def test_query_streams_refusal_tokens(tmp_path: Path, settings, monkeypatch) -> None:
+    _write_docs(tmp_path)
+    client = _client(monkeypatch, tmp_path)
+    client.post("/ingest", headers={"X-Tenant-Id": "tenant-api-refuse"}, json={"path": "docs"})
+
+    with client.stream(
+        "POST",
+        "/query",
+        headers={"X-Tenant-Id": "tenant-api-refuse"},
+        json={"query": "How do I bake sourdough bread?", "stream": True},
+    ) as response:
+        payload = "".join(response.iter_text())
+
+    done = json.loads(payload.split("event: done\ndata: ", 1)[1].split("\n", 1)[0])
+    assert done["refused"] is True
+    assert done["answer"] == "Not found in documents"
+    assert done["citations"] == []

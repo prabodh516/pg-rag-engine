@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-import re
+import json
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
 
+from api.citations import (
+    REFUSAL_TEXT,
+    enforce_citations,
+    grounded_chunks,
+    local_cited_answer,
+)
 from ingest.config import Settings
-
-
-REFUSAL_TEXT = "Not found in documents"
-CITATION_RE = re.compile(r"\[([^,\]]+),\s*(\d+)\]")
 
 
 def answer_query(
@@ -19,99 +22,139 @@ def answer_query(
     *,
     refused: bool,
 ) -> dict[str, Any]:
-    grounded = [
-        chunk
-        for chunk in chunks
-        if float(chunk.get("rerank_score") or 0.0) >= settings.rerank_min_score
-    ]
+    grounded = grounded_chunks(chunks, settings.rerank_min_score)
     if refused or not grounded:
-        return {
-            "answer": REFUSAL_TEXT,
-            "citations": [],
-            "refused": True,
-        }
+        return _refusal_payload()
 
-    if settings.uses_openai_generation:
-        answer = _openai_answer(query, grounded, settings)
-    else:
-        answer = _local_answer(grounded)
-
-    citations = _citations_from_answer(answer, grounded)
-    if not citations:
-        answer = _local_answer(grounded)
-        citations = _citations_from_answer(answer, grounded)
-    if not citations:
-        return {
-            "answer": REFUSAL_TEXT,
-            "citations": [],
-            "refused": True,
-        }
+    raw = "".join(iter_answer_tokens(query, grounded, settings))
+    guarded = enforce_citations(raw, grounded)
+    if guarded["refused"]:
+        return _refusal_payload()
     return {
-        "answer": answer,
-        "citations": citations,
+        "answer": guarded["answer"],
+        "citations": guarded["citations"],
         "refused": False,
+        "revised": bool(guarded.get("revised")),
     }
 
 
-def _local_answer(chunks: list[dict[str, Any]]) -> str:
-    parts: list[str] = []
-    for chunk in chunks:
-        snippet = _snippet(str(chunk.get("content") or ""))
-        if not snippet:
-            continue
-        parts.append(f"{snippet} [{chunk['doc_id']}, {chunk['page_num']}]")
-    return " ".join(parts) if parts else REFUSAL_TEXT
+def iter_answer_tokens(
+    query: str,
+    chunks: list[dict[str, Any]],
+    settings: Settings,
+) -> Iterator[str]:
+    if settings.uses_openai_generation:
+        yield from _openai_tokens(query, chunks, settings)
+        return
+    yield from _local_tokens(chunks)
 
 
-def _openai_answer(query: str, chunks: list[dict[str, Any]], settings: Settings) -> str:
+def finalize_streamed_answer(
+    raw_answer: str,
+    chunks: list[dict[str, Any]],
+    settings: Settings,
+    *,
+    refused: bool,
+) -> dict[str, Any]:
+    grounded = grounded_chunks(chunks, settings.rerank_min_score)
+    if refused or not grounded:
+        return _refusal_payload()
+    guarded = enforce_citations(raw_answer, grounded)
+    if guarded["refused"]:
+        return _refusal_payload()
+    return {
+        "answer": guarded["answer"],
+        "citations": guarded["citations"],
+        "refused": False,
+        "revised": bool(guarded.get("revised")) or guarded["answer"] != raw_answer.strip(),
+    }
+
+
+def _local_tokens(chunks: list[dict[str, Any]]) -> Iterator[str]:
+    answer = local_cited_answer(chunks) or REFUSAL_TEXT
+    yield from _split_preserving_tokens(answer)
+
+
+def _openai_tokens(
+    query: str, chunks: list[dict[str, Any]], settings: Settings
+) -> Iterator[str]:
     if not settings.openai_api_key:
         raise RuntimeError("OPENAI_API_KEY is required when GENERATION_PROVIDER=openai")
 
-    context_lines = []
-    for index, chunk in enumerate(chunks, start=1):
-        context_lines.append(
-            f"[{index}] doc_id={chunk['doc_id']} page_num={chunk['page_num']}\n"
-            f"{chunk.get('content') or ''}"
-        )
-    system = (
-        "Answer using only the provided passages. "
-        "Every factual sentence must include a citation in the form [doc_id, page_num]. "
-        f'If the passages do not contain the answer, reply exactly: "{REFUSAL_TEXT}".'
-    )
-    user = f"Question: {query}\n\nPassages:\n" + "\n\n".join(context_lines)
-    response = httpx.post(
+    with httpx.stream(
+        "POST",
         "https://api.openai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {settings.openai_api_key}"},
         json={
             "model": settings.generation_model,
             "temperature": 0,
+            "stream": True,
             "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
+                {"role": "system", "content": _system_prompt()},
+                {"role": "user", "content": _user_prompt(query, chunks)},
             ],
         },
         timeout=60.0,
+    ) as response:
+        response.raise_for_status()
+        emitted = False
+        for line in response.iter_lines():
+            token = _token_from_sse_line(line)
+            if token:
+                emitted = True
+                yield token
+        if not emitted:
+            yield REFUSAL_TEXT
+
+
+def _token_from_sse_line(line: str) -> str:
+    if not line.startswith("data:"):
+        return ""
+    data = line[5:].strip()
+    if not data or data == "[DONE]":
+        return ""
+    payload = json.loads(data)
+    choices = payload.get("choices") or []
+    if not choices:
+        return ""
+    delta = choices[0].get("delta") or {}
+    return str(delta.get("content") or "")
+
+
+def _system_prompt() -> str:
+    return (
+        "Answer using only the provided passages. "
+        "Every factual sentence must include a citation in the form [doc_id, page_num]. "
+        "Cite only doc_id and page_num values that appear in the passages. "
+        f'If the passages do not contain the answer, reply exactly: "{REFUSAL_TEXT}".'
     )
-    response.raise_for_status()
-    content = response.json()["choices"][0]["message"]["content"]
-    return (content or "").strip() or REFUSAL_TEXT
 
 
-def _citations_from_answer(answer: str, chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    allowed = {(str(chunk["doc_id"]), int(chunk["page_num"])) for chunk in chunks}
-    found: list[dict[str, Any]] = []
-    seen: set[tuple[str, int]] = set()
-    for doc_id, page_num in CITATION_RE.findall(answer):
-        key = (doc_id.strip(), int(page_num))
-        if key not in allowed or key in seen:
+def _user_prompt(query: str, chunks: list[dict[str, Any]]) -> str:
+    context_lines = []
+    for index, chunk in enumerate(chunks, start=1):
+        page_num = chunk["page_num"]
+        page_end = chunk.get("page_end") or page_num
+        pages = str(page_num) if page_num == page_end else f"{page_num}-{page_end}"
+        context_lines.append(
+            f"[{index}] doc_id={chunk['doc_id']} page_num={page_num} pages={pages}\n"
+            f"{chunk.get('content') or ''}"
+        )
+    return f"Question: {query}\n\nPassages:\n" + "\n\n".join(context_lines)
+
+
+def _split_preserving_tokens(text: str) -> Iterator[str]:
+    parts = text.split(" ")
+    for index, part in enumerate(parts):
+        if not part:
             continue
-        seen.add(key)
-        found.append({"doc_id": key[0], "page_num": key[1]})
-    return found
+        yield part if index == 0 else f" {part}"
 
 
-def _snippet(text: str, limit: int = 280) -> str:
-    compact = " ".join(text.split())
-    if len(compact) <= limit:
-        return compact
-    return compact[: limit - 1].rstrip() + "…"
+def _refusal_payload() -> dict[str, Any]:
+    return {
+        "answer": REFUSAL_TEXT,
+        "citations": [],
+        "refused": True,
+        "revised": False,
+    }
