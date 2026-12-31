@@ -17,16 +17,20 @@ dependencies = [
   "tiktoken>=0.7",
   "numpy>=1.26",
   "python-dotenv>=1.0",
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+rerank = ["sentence-transformers>=3.0"]
 
 [project.scripts]
 pg-rag-ingest = "ingest.cli:main"
+pg-rag-api = "api.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["ingest*", "retrieval*"]
+include = ["ingest*", "retrieval*", "api*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
