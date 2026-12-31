@@ -25,7 +25,7 @@ Most RAG demos stop at "upload a PDF, call an LLM, print an answer." In producti
 ## Architecture
 
 1. **Ingestion Pipeline (`ingest/`):** Parses PDFs/Markdown with tables intact → hashes content (SHA-256) → splits semantically → prepends contextual summary header → generates dense embeddings → upserts into PostgreSQL (skipping unchanged chunks).
-2. **Storage & Security (`db/`):** Single PostgreSQL table with `vector` (`HNSW` index), generated `tsvector` (`GIN` index), JSONB metadata, and strict tenant **Row-Level Security (RLS)**.
+2. **Storage & Security (`db/`):** PostgreSQL `chunks` table with `vector` (`HNSW` index), generated `tsvector` (`GIN` index), JSONB metadata, and strict tenant **Row-Level Security (RLS)**. `documents` stores per-tenant sync fingerprints.
 3. **Two-Stage Retrieval (`db/hybrid_search.sql` + `api/`):**
    - Stage 1: Parallel top-50 dense search + top-50 lexical search inside PostgreSQL (with `hnsw.iterative_scan` enabled for selective filters), fused via SQL **RRF**.
    - Stage 2: Cross-encoder reranker narrows candidates to top-5.
@@ -37,10 +37,10 @@ Most RAG demos stop at "upload a PDF, call an LLM, print an answer." In producti
 ## Project Scope & Definition of Done
 
 ### In Scope (Core Build)
-- [ ] **Database (`db/`):** `docker-compose.yml` (PostgreSQL + `pgvector`), `schema.sql` (HNSW, GIN, RLS policies), and parameterized `hybrid_search.sql` with RRF.
+- [x] **Database (`db/`):** `docker-compose.yml` (PostgreSQL + `pgvector`), `schema.sql` (HNSW, GIN, RLS policies), and parameterized `hybrid_search.sql` with RRF.
 - [x] **Ingestion (`ingest/`):** Layout-aware PDF/Markdown parser, SHA-256 incremental sync CLI, semantic chunking, and optional contextual chunk headers.
 - [ ] **Retrieval & API (`api/`):** REST endpoint (`/query`, `/ingest`) with SSE streaming, query/tenant-scoped caching, cross-encoder reranking, citation enforcement, and refusal threshold.
-- [ ] **Security Tests:** Automated integration test proving Tenant A cannot retrieve Tenant B's chunks (even under prompt injection).
+- [x] **Security Tests:** Automated integration test proving Tenant A cannot retrieve Tenant B's chunks (even under prompt injection).
 - [ ] **Evaluation (`eval/`):** 50+ query golden dataset (`golden_dataset.jsonl`) + automated `run_eval.py` computing `Recall@10`, `MRR`, `Faithfulness`, `p95` latency, and estimated cost per 1,000 queries.
 
 ### Phase 2 Extension (After Core Ship)
@@ -76,6 +76,29 @@ Unchanged documents are skipped by document fingerprint. Inside a changed docume
 
 Without `OPENAI_API_KEY`, embeddings use a deterministic local provider so the pipeline can run offline. Set `EMBEDDING_PROVIDER=openai` for production dense vectors.
 
+## Storage & Security
+
+`db/schema.sql` creates `documents` for incremental sync fingerprints and `chunks` for retrieval. Each chunk stores a 1536-d embedding with an HNSW index, a generated English `tsvector` with a GIN index, and JSONB metadata. Row-Level Security is enabled and forced on both tables; policies allow a row only when `tenant_id` matches `app.tenant_id`.
+
+`db/hybrid_search.sql` retrieves the top 50 dense matches and top 50 lexical matches, then fuses those ranks with Reciprocal Rank Fusion (`k=60`). Callers set `app.tenant_id` in the same transaction. On pgvector 0.8+, the search runner also sets `hnsw.iterative_scan = relaxed_order`.
+
+```python
+from ingest.db import connect
+from ingest.embed import embed_texts
+from ingest.config import load_settings
+from retrieval.hybrid import hybrid_search
+
+settings = load_settings()
+query = "SKU-1234"
+with connect(settings.database_url) as conn:
+    rows = hybrid_search(
+        conn,
+        tenant_id="acme",
+        query_embedding=embed_texts([query], settings)[0],
+        query_text=query,
+    )
+```
+
 ## Repository Structure
 
 ```text
@@ -95,12 +118,14 @@ pg-rag-engine/
 │   ├── contextualize.py        # Optional contextual headers
 │   ├── embed.py                # Dense embeddings (OpenAI or local)
 │   └── sync.py                 # Incremental upsert/skip/delete
-
+├── retrieval/
+│   └── hybrid.py               # Tenant-scoped hybrid search runner
 ├── api/
 │   └── ...                     # REST API (Go or Python/FastAPI), reranker, SSE streaming
 ├── eval/
 │   ├── golden_dataset.jsonl    # 50+ queries (exact-ID, semantic, unanswerable)
 │   └── run_eval.py             # Ablation benchmark runner (RAGAS/DeepEval + latency)
 ├── tests/
+│   ├── test_hybrid_search.py   # Exact-ID hybrid retrieval + metadata filters
 │   └── test_rls_isolation.py   # Proves zero cross-tenant data leakage
 └── README.md                   # This file (single source of truth)
