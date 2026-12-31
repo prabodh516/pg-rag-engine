@@ -39,7 +39,7 @@ Most RAG demos stop at "upload a PDF, call an LLM, print an answer." In producti
 ### In Scope (Core Build)
 - [x] **Database (`db/`):** `docker-compose.yml` (PostgreSQL + `pgvector`), `schema.sql` (HNSW, GIN, RLS policies), and parameterized `hybrid_search.sql` with RRF.
 - [x] **Ingestion (`ingest/`):** Layout-aware PDF/Markdown parser, SHA-256 incremental sync CLI, semantic chunking, and optional contextual chunk headers.
-- [ ] **Retrieval & API (`api/`):** REST endpoint (`/query`, `/ingest`) with SSE streaming, query/tenant-scoped caching, cross-encoder reranking, citation enforcement, and refusal threshold.
+- [x] **Retrieval & API (`api/`):** REST endpoint (`/query`, `/ingest`) with SSE streaming, query/tenant-scoped caching, cross-encoder reranking, citation enforcement, and refusal threshold.
 - [x] **Security Tests:** Automated integration test proving Tenant A cannot retrieve Tenant B's chunks (even under prompt injection).
 - [ ] **Evaluation (`eval/`):** 50+ query golden dataset (`golden_dataset.jsonl`) + automated `run_eval.py` computing `Recall@10`, `MRR`, `Faithfulness`, `p95` latency, and estimated cost per 1,000 queries.
 
@@ -99,6 +99,28 @@ with connect(settings.database_url) as conn:
     )
 ```
 
+## Retrieval & API
+
+Stage 2 reranks the hybrid candidate set with a cross-encoder and keeps the top 5 passages. The API then answers from those passages, requires `[doc_id, page_num]` citations, refuses when the best rerank score is below `RERANK_MIN_SCORE`, caches repeated tenant queries, and can stream the answer over SSE.
+
+```bash
+pip install -e ".[dev,rerank]"
+python -m ingest init-db
+uvicorn api.app:app --host 0.0.0.0 --port 8000
+
+curl -X POST http://localhost:8000/ingest \
+  -H 'Content-Type: application/json' \
+  -H 'X-Tenant-Id: acme' \
+  -d '{"path":"./docs"}'
+
+curl -X POST http://localhost:8000/query \
+  -H 'Content-Type: application/json' \
+  -H 'X-Tenant-Id: acme' \
+  -d '{"query":"SKU-1234"}'
+```
+
+Install `.[rerank]` and set `RERANKER_PROVIDER=cross-encoder` to score query/passage pairs with `cross-encoder/ms-marco-MiniLM-L-6-v2`. Without that extra, `RERANKER_PROVIDER=auto` falls back to the local offline scorer. `GENERATION_PROVIDER=local` builds a cited extractive answer; set an OpenAI key for model generation.
+
 ## Repository Structure
 
 ```text
@@ -119,9 +141,13 @@ pg-rag-engine/
 │   ├── embed.py                # Dense embeddings (OpenAI or local)
 │   └── sync.py                 # Incremental upsert/skip/delete
 ├── retrieval/
-│   └── hybrid.py               # Tenant-scoped hybrid search runner
+│   ├── hybrid.py               # Tenant-scoped hybrid search runner
+│   ├── rerank.py               # Cross-encoder Stage 2, top-5
+│   └── pipeline.py             # Stage 1 candidates, then rerank
 ├── api/
-│   └── ...                     # REST API (Go or Python/FastAPI), reranker, SSE streaming
+│   ├── app.py                  # /query, /ingest, SSE, cache, citations, refusal
+│   ├── generate.py             # Cited answers and refusal fallback
+│   └── cache.py                # Tenant-scoped query cache
 ├── eval/
 │   ├── golden_dataset.jsonl    # 50+ queries (exact-ID, semantic, unanswerable)
 │   └── run_eval.py             # Ablation benchmark runner (RAGAS/DeepEval + latency)

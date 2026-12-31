@@ -16,5 +16,25 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://rag_app:rag_app@db:5432/pg_rag
+      DATABASE_ADMIN_URL: postgresql://postgres:postgres@db:5432/pg_rag
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      RERANKER_PROVIDER: ${RERANKER_PROVIDER:-local}
+      GENERATION_PROVIDER: ${GENERATION_PROVIDER:-local}
+      RERANK_MIN_SCORE: ${RERANK_MIN_SCORE:-0.15}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-300}
+      INGEST_ROOT: /data
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./docs:/data:ro
+
 volumes:
   pgdata:

@@ -12,6 +12,8 @@ from ingest.db import apply_schema, connect
 def pytest_configure() -> None:
     os.environ.setdefault("EMBEDDING_PROVIDER", "local")
     os.environ.setdefault("EMBEDDING_MODEL", "local-hash-1536")
+    os.environ.setdefault("RERANKER_PROVIDER", "local")
+    os.environ.setdefault("GENERATION_PROVIDER", "local")
     os.environ.setdefault(
         "DATABASE_URL",
         "postgresql://rag_app:rag_app@localhost:5432/pg_rag",
